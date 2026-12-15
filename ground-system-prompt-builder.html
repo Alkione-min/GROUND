@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>지상군 이미지 프롬프트 빌더</title>
+<style>
+:root {color-scheme:dark;--bg:#141815;--panel:#1c231e;--line:#343e35;--muted:#b0bcb1;--text:#f1f4ee;--accent:#dbef9d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 "Segoe UI","Malgun Gothic",system-ui,sans-serif}
+main{max-width:1250px;margin:auto;padding:48px 28px}
+header{border-bottom:1px solid var(--line);padding-bottom:23px;margin-bottom:25px}
+h1{font-size:clamp(27px,4vw,44px);letter-spacing:-.06em;line-height:1.15;margin:0 0 10px}
+h2{font-size:20px;margin:0 0 14px;letter-spacing:-.035em}
+p{margin:0;color:var(--muted)}
+.layout{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(310px,1fr);gap:22px;align-items:start}
+.stack{display:grid;gap:16px;min-width:0}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px}
+.preview{position:sticky;top:20px}
+label{display:block;font-weight:650;margin-bottom:7px}
+input,select,textarea{width:100%;background:#111612;color:var(--text);font:inherit;border:1px solid var(--line);border-radius:9px;padding:10px 12px}
+textarea{resize:vertical}
+#extra{min-height:75px}
+#output{min-height:260px;display:block}
+.field+.field{margin-top:14px}
+button{font:inherit;color:inherit;cursor:pointer;border:1px solid var(--line);border-radius:9px;background:#151b16;padding:8px 12px}
+button:hover{border-color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+button:disabled{opacity:.45;cursor:default}
+.primary,.chip[aria-pressed=true]{background:var(--accent);color:#202712;border-color:var(--accent);font-weight:700}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:13px}
+.chip{padding:6px 10px;font-size:13px;text-align:left}
+summary{cursor:pointer;font-weight:700}
+.count{color:var(--muted);font-weight:400;font-size:13px;margin-left:8px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+#status{font-size:13px;min-height:1.55em;margin-top:9px;color:var(--accent)}
+@media(max-width:790px){main{padding:28px 16px}.layout{grid-template-columns:1fr}.preview{position:static}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>지상군 이미지 프롬프트 빌더</h1><p>촬영 유형을 고르고 키워드를 선택하면 GPT에 붙여 넣을 프롬프트가 만들어집니다.</p></header>
+<div class="layout">
+<section class="stack" aria-label="프롬프트 설정">
+<div class="panel">
+<div class="field"><label for="mode">촬영 유형</label><select id="mode"></select></div>
+<div class="field"><label for="subject">장비명 또는 유형</label><input id="subject" placeholder="예: EBRC 재규어 6×6 정찰장갑차"></div>
+<div class="field"><label for="extra">추가 조건 (선택)</label><textarea id="extra" placeholder="예: 첨부 이미지의 차체 비율을 참고한다."></textarea></div>
+</div>
+<div class="stack" id="groups"></div>
+</section>
+<section class="panel preview" aria-labelledby="preview-title">
+<h2 id="preview-title">생성된 프롬프트</h2>
+<textarea id="output" readonly aria-label="생성된 프롬프트"></textarea>
+<div class="actions"><button class="primary" id="copy" type="button">프롬프트 복사</button><button id="reset" type="button">현재 유형 초기화</button></div>
+<p id="status" role="status"></p>
+</section>
+</div>
+</main>
+<script>
+const modes = [{"title":"구조 1. 장비 외형을 보여주는 전시·카탈로그 사진","groups":[{"title":"차체·주행부","items":["각진 차체","둥근 모서리의 차체","낮은 차체 실루엣","넓은 차체 전면","포탑 실루엣","측면 바퀴 세 개","측면 바퀴 네 개","궤도 전체 윤곽","넓은 고무 타이어","타이어 표면의 홈","차륜 위 펜더","사각형 측면 패널","접힌 외부 발판","나뉜 전면 유리","전면 견인 고리","무광 올리브색 도장","모래색 단색 도장","회색 단색 도장","흙먼지가 묻은 하부","빗방울이 맺힌 차체"]},{"title":"카메라·구도","items":["좌측 전방 사선","우측 전방 사선","좌측 후방 사선","우측 후방 사선","좌측면 정렬 구도","우측면 정렬 구도","정면 대칭 구도","후면 중앙 구도","차체 중간 높이","차륜 높이 시점","사람 눈높이 시점","완만한 하이 앵글","완만한 로우 앵글","차량 중심 구도","삼분할 구도","수평으로 맞춘 카메라","표준 렌즈 원근감","망원 렌즈의 압축감","배경을 흐린 구도","차체 전후가 선명한 구도"]},{"title":"조명·배경","items":["흐린 날의 자연광","부드러운 천장 확산광","옆에서 들어오는 자연광","아침의 낮은 햇빛","해 질 무렵의 따뜻한 빛","창가의 넓은 확산광","그늘진 야외 전시 구역","야외 전시장","실내 전시장","박물관 전시홀","회색 전시장 벽","흰색 전시장 가벽","깨끗한 콘크리트 바닥","격자 무늬 포장 바닥","흐릿한 전시 천막","멀리 보이는 수목","옅은 구름이 낀 하늘","밝은 회색 단색 배경","은은한 바닥 그림자","젖은 바닥의 옅은 반사"]},{"title":"프레임·표현","items":["차량 전체 프레이밍","포신 끝까지 포함","차량 후미까지 포함","차륜 하단까지 포함","궤도의 앞뒤 끝 포함","차체 상단 위 여백","차량 좌우에 균형 잡힌 여백","차량 아래 바닥 여백","16:9 가로 화면","4:3 가로 화면","3:2 사진 비율","1:1 정사각 화면","9:16 세로 화면","실사 카탈로그 사진","중립적인 색 보정","자연스러운 명암","차체 윤곽이 선명한 표현","도장 표면의 세부 질감","텍스트 오버레이 없음","워터마크 없음"]}]},{"title":"구조 2. 정비·전시 맥락을 보여주는 현장 사진","groups":[{"title":"장소·상황","items":["정비 격납고","공개 방산 전시장","군사 박물관 전시홀","야외 장비 전시 구역","실내 장비 전시 구역","박물관 앞마당","전시 준비 구역","공개 견학 통로","비가 갠 전시 광장","격납고 앞 정차 구역","외관 점검","점검 내용 기록","장비 표면 청소","전시 전 외관 확인","전시 안내","소규모 단체 견학","관람객의 사진 촬영","전시 설명을 듣는 장면","개장 전 전시장 준비","폐장 직후의 전시장"]},{"title":"인물·소품","items":["정비복 작업자","점검 기록을 작성하는 작업자","전시 안내요원","안내를 듣는 관람객","휴대전화로 사진을 찍는 관람객","전시 사진을 촬영하는 사진가","장비를 바라보는 방문객","태블릿 기록","점검용 클립보드","수기 점검표","정리된 공구 카트","작업용 장갑","접이식 작업대","접은 청소용 천","이동식 작업등","낮은 관람용 로프","이동식 안내 표지판","전시용 설명 패널","전시 천막","전시 구역 구분용 바닥 매트"]},{"title":"배치·시점","items":["사람 눈높이","관람 통로에서 바라본 시점","격납고 입구에서 바라본 시점","장비와 주변 공간을 함께 담는 원경","장비와 작업자를 함께 담는 중거리","차량 왼쪽 앞에서 바라본 시점","차량 오른쪽 앞에서 바라본 시점","인물로 드러나는 차량 크기","전경 가장자리 소품","전경 하단의 관람용 로프","중경의 장비와 인물","중경 중앙의 장비","차량 옆에 나란히 선 작업자","차량 측면 뒤쪽의 안내요원","차량 윤곽을 가리지 않는 관람객","배경에 작게 보이는 방문객","배경의 열린 격납고 문","배경의 흐릿한 전시 천막","관람 동선을 드러내는 통로","작업 공간이 보이는 차량 옆 여백"]},{"title":"조명·질감","items":["문으로 들어오는 아침빛","흐린 오후의 확산광","천창에서 내려오는 빛","천장 조명의 부드러운 밝기","열린 문 주변의 역광","장비 측면을 따라 흐르는 빛","흰 벽에 반사된 간접광","자연광과 실내등의 혼합광","바닥의 옅은 반사","차체 아래의 부드러운 그림자","무광 금속 질감","미세하게 거친 도장 표면","타이어의 무광 고무 질감","콘크리트 바닥의 잔결","바퀴에 묻은 옅은 흙먼지","비가 갠 뒤의 물기","작업복의 면직물 질감","전시 천막의 직조감","절제된 보도사진 색감","실내와 실외의 자연스러운 색온도 차이"]}]}];
+const byId = (id) => document.getElementById(id);
+const mode = byId("mode");
+const subject = byId("subject");
+const extra = byId("extra");
+const groups = byId("groups");
+const output = byId("output");
+const status = byId("status");
+const selections = modes.map(({groups}) => groups.map(() => new Set()));
+
+modes.forEach(({title}, index) => mode.add(new Option(title, index)));
+
+function updatePrompt() {
+  const index = Number(mode.value);
+  const equipment = subject.value.trim() || "지상군 장비";
+  const style = index === 0
+    ? "장비의 외형을 보여주는 실사 전시·카탈로그 사진"
+    : "정비 또는 전시 현장의 맥락을 보여주는 실사 다큐멘터리 사진";
+  const lines = [`피사체를 ‘${equipment}’로 설정하고, ${style}을 생성한다.`];
+  modes[index].groups.forEach(({title, items}, groupIndex) => {
+    const selected = items.filter((_, itemIndex) => selections[index][groupIndex].has(itemIndex));
+    if (selected.length) lines.push(`- ${title}: ${selected.join(", ")}`);
+  });
+  if (extra.value.trim()) lines.push("", extra.value.trim());
+  output.value = lines.join("\n");
+  status.textContent = "";
+}
+
+function renderGroups() {
+  const index = Number(mode.value);
+  groups.replaceChildren();
+  modes[index].groups.forEach(({title, items}, groupIndex) => {
+    const selected = selections[index][groupIndex];
+    const section = document.createElement("details");
+    section.className = "panel";
+    section.open = true;
+    const heading = document.createElement("summary");
+    const count = document.createElement("span");
+    count.className = "count";
+    const updateCount = () => { count.textContent = `${selected.size} / ${items.length} 선택`; };
+    heading.append(title, count);
+    updateCount();
+    const chips = document.createElement("div");
+    chips.className = "chips";
+    items.forEach((keyword, itemIndex) => {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "chip";
+      chip.textContent = keyword;
+      chip.setAttribute("aria-pressed", selected.has(itemIndex));
+      chip.addEventListener("click", () => {
+        if (selected.has(itemIndex)) selected.delete(itemIndex);
+        else selected.add(itemIndex);
+        chip.setAttribute("aria-pressed", selected.has(itemIndex));
+        updateCount();
+        updatePrompt();
+      });
+      chips.append(chip);
+    });
+    section.append(heading, chips);
+    groups.append(section);
+  });
+  updatePrompt();
+}
+
+mode.addEventListener("change", renderGroups);
+subject.addEventListener("input", updatePrompt);
+extra.addEventListener("input", updatePrompt);
+byId("reset").addEventListener("click", () => {
+  selections[Number(mode.value)].forEach((selected) => selected.clear());
+  subject.value = "";
+  extra.value = "";
+  renderGroups();
+  status.textContent = "현재 유형의 입력과 선택을 초기화했습니다.";
+});
+byId("copy").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(output.value);
+    status.textContent = "프롬프트를 복사했습니다.";
+  } catch {
+    output.focus();
+    output.select();
+    status.textContent = document.execCommand("copy")
+      ? "프롬프트를 복사했습니다."
+      : "선택된 프롬프트를 Ctrl+C로 복사하세요.";
+  }
+});
+renderGroups();
+</script>
+</body>
+</html>
