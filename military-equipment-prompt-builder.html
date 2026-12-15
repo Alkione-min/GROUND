@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>군용 장비 이미지 프롬프트 빌더</title>
+<style>
+:root{color-scheme:dark;--bg:#101714;--panel:#19231e;--border:#3c4e42;--text:#f0f5ed;--muted:#b6c6b8;--accent:#d6eda7}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,"Malgun Gothic",sans-serif}main{max-width:1220px;margin:auto;padding:40px 24px}header{border-bottom:1px solid var(--border);margin-bottom:24px;padding-bottom:22px}h1,h2{margin:0;letter-spacing:-.04em}h1{font-size:clamp(26px,4vw,43px);line-height:1.2}h2{font-size:19px;margin-bottom:12px}p{margin:.45em 0;color:var(--muted)}.layout{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(300px,1fr);gap:20px;align-items:start}form{display:grid;gap:14px}.panel{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:17px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.wide{grid-column:1/-1}label,legend{font-weight:650}label{display:block;margin-bottom:5px}input:not([type=checkbox]),select,textarea{width:100%;font:inherit;border:1px solid var(--border);border-radius:8px;background:#111a15;color:var(--text);padding:8px 10px}textarea{resize:vertical}fieldset{margin:0;border:0;padding:0;min-width:0}legend{margin-bottom:6px;padding:0}.choices{display:flex;flex-wrap:wrap;gap:6px}.choice{margin:0;border:1px solid var(--border);border-radius:8px;padding:4px 8px;font-size:13px;cursor:pointer}.choice:has(input:checked){background:#35482c;border-color:var(--accent)}.choice input{accent-color:var(--accent);vertical-align:middle}.preview{position:sticky;top:16px}.preview textarea{min-height:300px}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}button{font:inherit;font-weight:650;cursor:pointer;padding:8px 12px;border-radius:8px;border:1px solid var(--border);color:var(--text);background:#111a15}button.primary{background:var(--accent);color:#1b2713}button:disabled{opacity:.52;cursor:default}:focus-visible{outline:2px solid var(--accent);outline-offset:2px}#status{min-height:1.55em;color:var(--accent)}small{display:block;color:var(--muted);margin-top:5px}@media(max-width:780px){main{padding:22px 14px}.layout{grid-template-columns:1fr}.preview{position:static}}@media(max-width:470px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body><main>
+<header><h1>군용 장비 이미지 프롬프트 빌더</h1><p>장비를 지정하고 필요한 조건을 선택한 뒤, 완성된 프롬프트를 GPT에 붙여 넣으세요.</p></header>
+<div class="layout">
+<form id="builder">
+<section class="panel">
+<h2>장비 지정</h2>
+<div class="grid">
+<div class="wide"><label for="category">장비 대분류</label><select id="category"></select><small id="category-help"></small></div>
+<div><label for="subject">장비명 (필수)</label><input id="subject" required placeholder="예: MRAP"></div>
+<div><label for="variant">형식·형상</label><input id="variant" placeholder="예: 6×6 차륜형"></div>
+<div><label for="reference">참고 이미지</label><input id="reference" type="file" accept="image/*"><small>참고 이미지 원본은 GPT 대화에도 첨부하세요.</small></div>
+<div><label for="reference-details">참고할 부분</label><input id="reference-details" placeholder="예: 차체 비율과 차륜 배치"></div>
+</div>
+</section>
+<section class="panel"><h2>대분류별 조건</h2><div class="grid" id="specific"></div></section>
+<section class="panel"><h2>공통 조건</h2><div class="grid" id="common"></div></section>
+<section class="panel"><label for="extra">추가 요청</label><textarea id="extra" rows="3" placeholder="프레임에 포함할 부분, 인물 배치 등"></textarea></section>
+</form>
+<section class="panel preview" aria-labelledby="preview-heading">
+<h2 id="preview-heading">생성된 프롬프트</h2>
+<textarea id="output" aria-label="생성된 프롬프트" readonly placeholder="장비명을 입력하면 프롬프트가 표시됩니다."></textarea>
+<div class="actions"><button class="primary" type="button" id="copy" disabled>프롬프트 복사</button><button type="button" id="reset">전체 초기화</button></div>
+<p id="status" role="status"></p>
+</section>
+</div>
+</main>
+<script>
+const categories = [["지상","정차, 전시 중, 격납고에서 외관 점검 중","넓은 고무 타이어, 보이는 쪽 차륜 세 개, 보이는 쪽 차륜 네 개, 궤도 전체 윤곽, 높은 차체, 각진 차체, 전면 그릴","야외 전시장, 실내 전시홀, 정비 격납고, 포장된 차량 전시 구역, 박물관 앞마당"],["해상","부두에 계류, 잔잔한 수면에 떠 있음, 해상에서 항해 중, 수면에 부상","선수 실루엣, 선체 측면, 함교 외형, 상부 갑판 윤곽, 마스트, 흘수선","공개 부두, 항만, 잔잔한 연안, 탁 트인 바다, 해양박물관 전시 구역"],["공중","주기장에 정지, 격납고에 주기, 순항 중, 회전익기 제자리 비행","기수 형상, 조종석 캐노피, 주날개 윤곽, 엔진 나셀, 꼬리날개, 회전익 직경, 착륙장치","항공 전시장, 격납고, 공항 주기장, 맑은 하늘, 얇은 구름층 위"],["우주","지상 전시 모형, 전시실 모형, 지구 궤도상","위성 본체 윤곽, 태양전지판 외형, 안테나 실루엣, 외부 표면 마감","우주박물관 전시실, 지상 전시 스튜디오, 검은 우주 배경, 지구 곡면이 보이는 배경"],["기타·복합","전시 중, 정차, 장비 여러 대가 나란히 배치됨","주 장비의 전체 실루엣, 보조 장비의 크기와 배치, 외형을 구분하는 색상","복합 전시홀, 박물관 야외 전시장, 단색 스튜디오"]];
+const classifications = [["지상","장갑차, 전차, 군용 트럭, 지상 정찰 로봇","도로·지형을 따라 움직이는 장비"],["해상","수상함, 잠수함, 상륙정, 무인수상정","수면이나 수중에서 운용되는 장비"],["공중","고정익기, 회전익기, 무인항공기","대기권에서 비행하는 장비. 활주로에 주기된 항공기도 포함"],["우주","인공위성, 우주탐사선","궤도상에서 운용되거나 우주 공간을 이동하는 장비"],["기타·복합","이동식 관제소, 장비 모형, 여러 플랫폼을 함께 담는 장면","대분류가 모호하거나 한 장면에 여러 분류를 함께 담을 때 사용"]];
+const common = [["이미지 표현","한 개","실사 카탈로그 사진, 전시 기록 사진, 현장 다큐멘터리 사진, 스튜디오 제품 사진, 사실적인 3D 렌더링"],["카메라 방향","한 개","정면, 좌측 전방 사선, 우측 전방 사선, 좌측면, 우측면, 좌측 후방 사선, 우측 후방 사선, 후면"],["카메라 높이","한 개","낮은 시점, 피사체 중간 높이, 사람 눈높이, 높은 시점, 상공에서 내려다보는 시점"],["프레이밍","한 개","장비 전체, 장비 전체와 넉넉한 여백, 장비와 주변 공간, 외형 디테일 클로즈업"],["조명","한 개","흐린 날 자연광, 맑은 날 직사광, 아침 측광, 해 질 무렵의 따뜻한 빛, 실내 천장 확산광, 스튜디오 확산광"],["도장·표면","필요한 항목 선택","무광 모래색, 무광 올리브색, 회색 단색, 금속 표면, 흙먼지가 묻은 하부, 물기가 맺힌 표면, 깨끗한 전시 상태"],["화면 비율","한 개","16:9 가로, 3:2 가로, 4:3 가로, 1:1 정사각, 4:5 세로, 9:16 세로"],["제외 요소","여러 개","텍스트 오버레이, 워터마크, 외형을 가리는 관람객, 배경의 중복 장비"]];
+const byId = id => document.getElementById(id);
+const form = byId("builder");
+const category = byId("category");
+const output = byId("output");
+const copy = byId("copy");
+const status = byId("status");
+const split = text => text.split(", ").map(item => item.trim());
+
+for (const [name] of categories) category.add(new Option(name, name));
+
+function addCondition(parent, key, title, values, multiple) {
+  if (!multiple) {
+    const box = document.createElement("div");
+    const label = document.createElement("label");
+    const select = document.createElement("select");
+    select.id = key;
+    select.name = key;
+    label.htmlFor = key;
+    label.textContent = title;
+    select.add(new Option("선택 안 함", ""));
+    for (const value of values) select.add(new Option(value, value));
+    box.append(label, select);
+    parent.append(box);
+    return;
+  }
+
+  const fieldset = document.createElement("fieldset");
+  fieldset.className = "wide";
+  const legend = document.createElement("legend");
+  legend.textContent = title;
+  const choices = document.createElement("div");
+  choices.className = "choices";
+  for (const value of values) {
+    const label = document.createElement("label");
+    label.className = "choice";
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.name = key;
+    checkbox.value = value;
+    label.append(checkbox, " " + value);
+    choices.append(label);
+  }
+  fieldset.append(legend, choices);
+  parent.append(fieldset);
+}
+
+function renderCategory() {
+  const [name, state, exterior, setting] = categories.find(row => row[0] === category.value);
+  const [, examples, description] = classifications.find(row => row[0] === name);
+  byId("category-help").textContent = description + " · " + examples;
+  const specific = byId("specific");
+  specific.replaceChildren();
+  addCondition(specific, "state", "장비 상태", split(state), false);
+  addCondition(specific, "setting", "장소·배경", split(setting), false);
+  addCondition(specific, "exterior", "외형 강조점", split(exterior), true);
+}
+
+common.forEach(([title, choice, values], index) => {
+  addCondition(byId("common"), "common-" + index, title, split(values), choice !== "한 개");
+});
+
+function updatePrompt() {
+  const subject = byId("subject").value.trim();
+  const variant = byId("variant").value.trim();
+  const referenceDetails = byId("reference-details").value.trim();
+  const hasReference = byId("reference").files.length > 0;
+  const extra = byId("extra").value.trim();
+  status.textContent = "";
+  copy.disabled = !subject;
+  if (!subject) {
+    output.value = "";
+    return;
+  }
+
+  const selections = new FormData(form);
+  const read = key => selections.getAll(key).filter(Boolean).join(", ");
+  const options = new Map(common.map(([title], index) => [title, read("common-" + index)]));
+  const expression = options.get("이미지 표현") || "이미지";
+  const lines = [`${category.value} 장비인 ‘${subject}’의 ${expression}을 생성한다.`];
+  if (variant) lines.push(`장비 형식·형상은 ${variant}로 지정한다.`);
+
+  const details = [
+    ["장소·배경", read("setting")],
+    ["장비 상태", read("state")],
+    ["외형 강조점", read("exterior")],
+    ...[...options].filter(([label]) => label !== "이미지 표현" && label !== "제외 요소")
+  ];
+  for (const [label, value] of details) {
+    if (value) lines.push(`- ${label}: ${value}`);
+  }
+
+  if (referenceDetails) lines.push(`첨부한 참고 이미지에서 ${referenceDetails}을 기준으로 표현한다.`);
+  else if (hasReference) lines.push("첨부한 참고 이미지를 장비 외형의 기준으로 사용한다.");
+
+  if (options.get("제외 요소")) lines.push(`- 제외 요소: ${options.get("제외 요소")}`);
+  if (extra) lines.push("", extra);
+  output.value = lines.join("\n");
+}
+
+category.addEventListener("change", () => {
+  renderCategory();
+  updatePrompt();
+});
+form.addEventListener("input", updatePrompt);
+form.addEventListener("change", updatePrompt);
+form.addEventListener("submit", event => event.preventDefault());
+
+byId("reset").addEventListener("click", () => {
+  form.reset();
+  renderCategory();
+  updatePrompt();
+  status.textContent = "입력과 선택을 초기화했습니다.";
+});
+
+copy.addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(output.value);
+    status.textContent = "프롬프트를 복사했습니다.";
+  } catch {
+    output.focus();
+    output.select();
+    let copied = false;
+    try { copied = document.execCommand("copy"); } catch {}
+    status.textContent = copied ? "프롬프트를 복사했습니다." : "선택된 텍스트를 브라우저의 복사 기능으로 복사하세요.";
+  }
+});
+
+renderCategory();
+updatePrompt();
+</script></body></html>
